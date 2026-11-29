@@ -37,10 +37,20 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as error:
                 urlopen(Request(base + "/predict", data=b'{"features":[]}'))
             self.assertEqual(error.exception.code, 400)
+            error.exception.close()
             with urlopen(base + "/metrics") as response:
                 metrics = response.read().decode()
                 self.assertIn("fraud_predictions_total 1", metrics)
                 self.assertIn("fraud_invalid_requests_total 1", metrics)
+            with urlopen(base + "/v1/models/synthetic-fraud") as response:
+                self.assertTrue(json.load(response)["ready"])
+            rows = [[0.1, 0.1, 0.1], [0.9, 0.9, 0.9]]
+            with urlopen(Request(base + "/v1/models/synthetic-fraud:predict", data=json.dumps({"instances": rows}).encode())) as response:
+                self.assertEqual(json.load(response)["predictions"], [round(score(self.model, row), 6) for row in rows])
+            with self.assertRaises(HTTPError) as error:
+                urlopen(Request(base + "/v1/models/synthetic-fraud:predict", data=b'{"instances":[]}'))
+            self.assertEqual(error.exception.code, 400)
+            error.exception.close()
         finally:
             server.shutdown()
             server.server_close()
