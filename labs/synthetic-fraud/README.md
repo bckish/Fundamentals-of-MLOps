@@ -59,7 +59,7 @@ The verification uses a temporary DVC project and a local filesystem remote, plu
 
 26 November 2026: three strict tests passed, including deterministic training, invalid-input rejection, HTTP and telemetry; local Docker inference and metrics passed. The Kind v1.34.3 deployment reached Ready and returned a synthetic score and Prometheus-format counters through the ClusterIP service. On the 160 held-out synthetic rows: accuracy 95.625%, precision 93.056%, recall 97.101%. These figures are only for an intentionally generated educational dataset, not evidence of real fraud detection.
 
-29 November 2026: DVC reproduction and local push/pull passed with an identical artifact digest. MLflow recorded the seed, model version, dataset hash and held-out metrics and returned an identical downloaded JSON artifact. KServe, production data governance, drift monitoring and GitOps remain separate future milestones.
+29 November 2026: DVC reproduction and local push/pull passed with an identical artifact digest. MLflow recorded the seed, model version, dataset hash and held-out metrics and returned an identical downloaded JSON artifact. Production data governance and GitOps remain separate future milestones.
 
 ## Local model registry promotion and rollback
 
@@ -71,4 +71,23 @@ python verify_registry.py
 
 The exercise stores three versioned JSON model artifacts and SHA-256 digests in a temporary SQLite-backed MLflow registry. A deterministic educational gate checks held-out accuracy of at least 90% and recall of at least 85% before assigning the `champion` alias. It rejects an actual untrained control model, promotes a second seeded model, resolves its verified artifact, and starts a loopback inference service to test the selected version. Rollback restores the first alias and original HTTP response. No executable serialization or real customer data is used.
 
-Verified 29 November 2026: all registry, quality-gate, checksum, promotion, inference and rollback checks passed. These thresholds and metrics are illustrative for synthetic data, not production risk decisions. KServe controller deployment, live lifecycle monitoring and production governance remain open. See [MLflow Model Registry](https://www.mlflow.org/docs/latest/registry/).
+Verified 29 November 2026: all registry, quality-gate, checksum, promotion, inference and rollback checks passed. These thresholds and metrics are illustrative for synthetic data, not production risk decisions. Live lifecycle monitoring and production governance remain open. See [MLflow Model Registry](https://www.mlflow.org/docs/latest/registry/).
+
+## KServe standard-mode deployment and drift baseline
+
+Create a disposable cluster, install cert-manager and KServe using the pinned official charts, then run the local predictor smoke test:
+
+```bash
+kind create cluster --name ml-kserve-lab --image kindest/node:v1.34.3 --kubeconfig ./ml-kserve.kubeconfig
+kubectl --kubeconfig ./ml-kserve.kubeconfig apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.21.2/cert-manager.yaml
+kubectl --kubeconfig ./ml-kserve.kubeconfig -n cert-manager rollout status deployment/cert-manager-webhook
+helm --kubeconfig ./ml-kserve.kubeconfig install kserve-crd oci://ghcr.io/kserve/charts/kserve-crd --version v0.21.0 --namespace kserve --create-namespace
+helm --kubeconfig ./ml-kserve.kubeconfig install kserve-resources oci://ghcr.io/kserve/charts/kserve-resources --version v0.21.0 --namespace kserve --set kserve.controller.deploymentMode=Standard --wait
+bash verify-kserve.sh ./ml-kserve.kubeconfig
+kind delete cluster --name ml-kserve-lab --kubeconfig ./ml-kserve.kubeconfig
+python drift.py
+```
+
+The script loads a locally built non-root predictor image into Kind and creates an internal InferenceService. The existing `/predict` endpoint remains compatible with the checkout, and the predictor also supports a bounded V1 batch of up to 32 normalized synthetic inputs. A separate drift script compares fixed-bin Population Stability Index values with an illustrative 0.25 threshold; reports are advisory, not automatic retraining.
+
+Verified 29 November 2026: all six model/drift tests passed, KServe v0.21.0 reconciled the actual InferenceService to Ready and two valid predictions returned through the predictor ClusterIP. Identical feature distributions produced no drift, and a deterministic shifted amount feature was the only flagged feature. No external endpoint, cloud deployment, live drift telemetry or production model lifecycle claim. See [KServe installation](https://kserve.github.io/website/docs/install/kserve-install).

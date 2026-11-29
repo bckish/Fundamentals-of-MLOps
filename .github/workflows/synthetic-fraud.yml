@@ -16,3 +16,4 @@ jobs:
       - run: python -W error -m unittest -v
       - run: python model.py
       - run: docker build -t synthetic-fraud:ci .
+      - run: bash -n verify-kserve.sh
