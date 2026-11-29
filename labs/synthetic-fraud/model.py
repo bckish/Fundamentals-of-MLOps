@@ -1,4 +1,5 @@
 """Deterministic educational classifier using only synthetic records."""
+import argparse
 import hashlib
 import json
 import math
@@ -52,6 +53,11 @@ def train(seed=42):
 
 
 if __name__ == "__main__":
-    model = train()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    model = train(args.seed)
+    if args.seed != 42:
+        model["model_version"] = f"synthetic-logistic-v1-seed-{args.seed}"
     Path("model.json").write_text(json.dumps(model, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(model["metrics"], sort_keys=True))
