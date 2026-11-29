@@ -1,0 +1,7 @@
+stages:
+  train:
+    cmd: python model.py
+    deps:
+      - model.py
+    outs:
+      - model.json
