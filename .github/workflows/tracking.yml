@@ -16,3 +16,4 @@ jobs:
       - run: pip install -r requirements-tracking.txt
       - run: bash verify-tracking.sh
       - run: python verify_registry.py
+      - run: bash ha/verify.sh

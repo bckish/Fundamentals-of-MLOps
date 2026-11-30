@@ -1,0 +1,5 @@
+FROM python:3.13-slim
+RUN pip install --no-cache-dir mlflow==3.18.0 psycopg2-binary==2.9.11
+WORKDIR /lab
+COPY probe.py .
+ENV PYTHONDONTWRITEBYTECODE=1

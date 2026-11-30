@@ -1,0 +1,43 @@
+x-tracking: &tracking
+  build: .
+  environment:
+    MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://lab:${LAB_PASSWORD:?run verify.sh}@db:5432/mlflow
+  command: [mlflow, server, --host, 0.0.0.0, --port, '5000', --allowed-hosts, 'tracking-a:5000,tracking-b:5000', --artifacts-destination, /artifacts, --workers, '1']
+  volumes: [artifacts:/artifacts]
+  networks: [lab]
+  depends_on:
+    migration: {condition: service_completed_successfully}
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?run verify.sh}
+      POSTGRES_DB: mlflow
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U lab -d mlflow']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: [metadata:/var/lib/postgresql/data]
+    networks: [lab]
+  migration:
+    build: .
+    command: [mlflow, db, upgrade, 'postgresql+psycopg2://lab:${LAB_PASSWORD:?run verify.sh}@db:5432/mlflow']
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [lab]
+  tracking-a: *tracking
+  tracking-b: *tracking
+  probe:
+    build: .
+    networks: [lab]
+    profiles: [probe]
+    volumes: [evidence:/evidence]
+volumes:
+  metadata:
+  artifacts:
+  evidence:
+networks:
+  lab:
+    internal: true
