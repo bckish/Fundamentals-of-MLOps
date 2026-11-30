@@ -106,3 +106,26 @@ bash telemetry/verify.sh
 The serving handler accumulates ten fixed histogram buckets per feature for each non-overlapping window of 200 accepted rows. It excludes entire invalid batches, stores no raw input, and publishes the completed window PSI, window counter, readiness and pending-row count under fixed metric names. The reference distribution is the first 200 deterministic synthetic samples of the model seed. The optional Compose lab uses a real Prometheus scrape and an advisory rule at PSI 0.25; metrics remain internal and no retraining or deployment is triggered.
 
 Verified 30 November 2026: seven model/drift tests passed. The actual inference API accepted 24 valid batch requests (600 rows) and rejected one invalid batch. Prometheus observed three complete windows: no drift, only `normalized_amount` flagged, and no drift again with the alert resolved. Velocity and distance remained zero, and the pending-row count returned to zero. Metrics are process-local and reset on restart; production windows, representative reference distributions, calibration, distributed aggregation and real model quality monitoring remain open.
+
+## Two-replica MLflow tracking continuity
+
+```bash
+bash ha/verify.sh
+```
+
+Two MLflow 3.18.0 tracking servers share PostgreSQL 16 metadata and a named artifact volume inside an internal Compose network. Database migrations run before servers start; the script generates a disposable database password and exposes no ports. The probe writes a synthetic run and text artifact, verifies the exact SHA-256 through both HTTP APIs, stops replica A, checks and updates the run through B, then restarts A and verifies the new metric. All lab volumes and containers are removed at exit.
+
+Verified 30 November 2026: all three continuity probes passed. This demonstrates application-replica continuity, not automatic load-balancer failover, production database/storage high availability, remote object storage, authentication or TLS. See [MLflow tracking server architecture](https://mlflow.org/docs/latest/tracking/server/).
+
+## Local CI/CD with actual Argo CD
+
+```bash
+kind create cluster --name ml-gitops-lab --image kindest/node:v1.34.3 --kubeconfig ./ml-gitops.kubeconfig
+helm --kubeconfig ./ml-gitops.kubeconfig upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.0 --namespace argocd --create-namespace --wait --timeout 5m
+bash gitops/verify.sh ./ml-gitops.kubeconfig
+kind delete cluster --name ml-gitops-lab --kubeconfig ./ml-gitops.kubeconfig
+```
+
+The local CI job builds two images only after their embedded tests pass, creates a temporary Git repository, and imports the images into Kind. Actual Argo CD Applications reconcile candidate and release separately under Restricted Pod Security. The release moves only after the candidate is Healthy/Synced to its exact Git revision and returns a valid, distinct synthetic prediction. A forward Git revert restores the original response. The Git fixture serves read-only HTTP inside the cluster; the lab runner updates only its synthetic refs. No external registry, production Git credentials, production release approval or external endpoints are involved.
+
+Verified 30 November 2026: the candidate and release reached their expected exact revisions, candidate promotion served the same prediction as the candidate, and Git revert restored the first complete HTTP response. The disposable cluster was deleted.
