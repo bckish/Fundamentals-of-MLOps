@@ -1,0 +1,18 @@
+services:
+  model:
+    build: ..
+    image: synthetic-fraud-drift:local
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+  probe:
+    image: python:3.13-alpine
+    profiles: [verification]
+    volumes:
+      - ../model.py:/fixture/model.py:ro
+      - ./verify.py:/fixture/verify.py:ro

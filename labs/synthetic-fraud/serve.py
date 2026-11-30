@@ -6,11 +6,13 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from model import score
+from drift import DriftWindow
 
 
 def make_handler(model):
     lock = threading.Lock()
     counters = {"requests": 0, "invalid": 0, "seconds": 0.0}
+    drift = DriftWindow(model["seed"])
 
     class Handler(BaseHTTPRequestHandler):
         def respond(self, status, payload, content_type="application/json"):
@@ -29,6 +31,7 @@ def make_handler(model):
             elif self.path == "/metrics":
                 with lock:
                     text = f'fraud_predictions_total {counters["requests"]}\nfraud_invalid_requests_total {counters["invalid"]}\nfraud_prediction_seconds_sum {counters["seconds"]}\n'
+                    text += '\n'.join(drift.metrics()) + '\n'
                 self.respond(200, text, "text/plain; version=0.0.4")
             else:
                 self.respond(404, {"error": "not found"})
@@ -45,6 +48,7 @@ def make_handler(model):
                 payload = json.loads(self.rfile.read(size))
                 if self.path == "/predict":
                     value = score(model, payload["features"])
+                    rows = [payload["features"]]
                     result = {"score": round(value, 6), "model": model["model_version"], "synthetic": True}
                 else:
                     rows = payload["instances"]
@@ -59,6 +63,7 @@ def make_handler(model):
             with lock:
                 counters["requests"] += 1
                 counters["seconds"] += time.monotonic() - started
+                drift.observe(rows)
             self.respond(200, result)
 
     return Handler

@@ -1,0 +1,8 @@
+groups:
+  - name: model-drift
+    rules:
+      - alert: SyntheticFeatureDrift
+        expr: fraud_feature_psi >= 0.25 and on(job, instance) fraud_drift_window_ready == 1
+        labels: {severity: advisory}
+        annotations:
+          summary: A completed synthetic feature window exceeded the illustrative PSI threshold.
