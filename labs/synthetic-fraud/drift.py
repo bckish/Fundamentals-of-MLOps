@@ -5,6 +5,52 @@ import math
 from model import FEATURES, dataset
 
 
+def histogram_psi(reference_counts, current_counts):
+    def frequencies(counts):
+        smoothed = [value + 1e-6 for value in counts]
+        total = sum(smoothed)
+        return [value / total for value in smoothed]
+    a, b = frequencies(reference_counts), frequencies(current_counts)
+    return sum((q - p) * math.log(q / p) for p, q in zip(a, b))
+
+
+class DriftWindow:
+    """Fixed-size, non-overlapping windows of histograms; retains no raw rows."""
+    size = 200
+    bins = 10
+
+    def __init__(self, seed):
+        self.reference = [[0] * self.bins for _ in FEATURES]
+        for row, _ in dataset(seed)[:self.size]:
+            self._count(self.reference, row)
+        self.counts = [[0] * self.bins for _ in FEATURES]
+        self.pending = self.completed = 0
+        self.latest = [0.0] * len(FEATURES)
+
+    def _count(self, histogram, row):
+        for i, value in enumerate(row):
+            histogram[i][min(self.bins - 1, int(value * self.bins))] += 1
+
+    def observe(self, rows):
+        # Called under the serving handler's lock, only after the entire request validates.
+        for row in rows:
+            self._count(self.counts, row)
+            self.pending += 1
+            if self.pending == self.size:
+                self.latest = [histogram_psi(a, b) for a, b in zip(self.reference, self.counts)]
+                self.completed += 1
+                self.pending = 0
+                self.counts = [[0] * self.bins for _ in FEATURES]
+
+    def metrics(self):
+        return [
+            '# TYPE fraud_drift_windows_total counter', f'fraud_drift_windows_total {self.completed}',
+            '# TYPE fraud_drift_pending_rows gauge', f'fraud_drift_pending_rows {self.pending}',
+            '# TYPE fraud_drift_window_ready gauge', f'fraud_drift_window_ready {int(self.completed > 0)}',
+            '# TYPE fraud_feature_psi gauge', *[f'fraud_feature_psi{{feature="{name}"}} {value:.6f}' for name, value in zip(FEATURES, self.latest)],
+        ]
+
+
 def population_stability_index(reference, current, bins=10):
     if type(bins) is not int or not 2 <= bins <= 50:
         raise ValueError("invalid bin count")

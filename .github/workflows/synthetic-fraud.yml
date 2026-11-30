@@ -17,3 +17,4 @@ jobs:
       - run: python model.py
       - run: docker build -t synthetic-fraud:ci .
       - run: bash -n verify-kserve.sh
+      - run: bash telemetry/verify.sh

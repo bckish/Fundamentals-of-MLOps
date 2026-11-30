@@ -95,3 +95,14 @@ Verified 29 November 2026: all six model/drift tests passed, KServe v0.21.0 reco
 ### KServe candidate rollout and rollback
 
 The same `verify-kserve.sh` now builds distinct local images for deterministic seeds 42 and 43, loads both into Kind, patches the InferenceService predictor image and verifies actual HTTP responses for the candidate and rollback. The original seed-42 `model.json` remains reproducible; `MODEL_SEED=43` creates a version-tagged candidate. Verified 29 November 2026: both images passed all six tests, the actual KServe resource reached Ready, the candidate returned a distinct score and model identity, and rolling back restored the original complete prediction response. This tests a single-replica internal image change, not traffic splitting, uninterrupted availability, registry-linked release approval or production fraud decisions.
+
+### Live, advisory model-drift metrics
+
+```bash
+python3 -W error -m unittest -v
+bash telemetry/verify.sh
+```
+
+The serving handler accumulates ten fixed histogram buckets per feature for each non-overlapping window of 200 accepted rows. It excludes entire invalid batches, stores no raw input, and publishes the completed window PSI, window counter, readiness and pending-row count under fixed metric names. The reference distribution is the first 200 deterministic synthetic samples of the model seed. The optional Compose lab uses a real Prometheus scrape and an advisory rule at PSI 0.25; metrics remain internal and no retraining or deployment is triggered.
+
+Verified 30 November 2026: seven model/drift tests passed. The actual inference API accepted 24 valid batch requests (600 rows) and rejected one invalid batch. Prometheus observed three complete windows: no drift, only `normalized_amount` flagged, and no drift again with the alert resolved. Velocity and distance remained zero, and the pending-row count returned to zero. Metrics are process-local and reset on restart; production windows, representative reference distributions, calibration, distributed aggregation and real model quality monitoring remain open.
